@@ -1,0 +1,246 @@
+================================================================================
+ТЕСТ КЕЙСҮҮД (Volleyball Stats Backend)
+================================================================================
+
+Эх сурвалж:  docs/requirements.md, docs/use-cases.md
+Багаж:       Jest 29 (unit), Jest + Supertest (integration)
+Coverage:    `yarn test --coverage` -> coverage/lcov-report/index.html
+
+Тэмдэглэгээ:
+  [U]  = Unit test (DB-гүй, pure)
+  [I]  = Integration test (Express middleware chain / DB mock)
+  Шаардлага/Юзкейс баганад FR-x ба UC-xxx ID-уудыг хамруулав.
+
+================================================================================
+1. SCORE AGGREGATOR ба FIVB ДҮРМИЙН ТЕСТ                          (FR-4, FR-5, FR-6, UC-004)
+   Файл: src/__tests__/score-aggregator.test.js
+================================================================================
+
+TC-U-01  [U] rules.rotate нь P2->P1, P1->P6 эргэлдэнэ. (6 биш бол алдаа гаргана.)
+                  -> FR-4
+
+TC-U-02  [U] checkSetEnd
+            (a) 24-23 үед сет дуусаагүй.
+            (b) 25-24 үед 2-pt margin байхгүй тул дуусаагүй.
+            (c) 25-23 үед home сетийг авна.
+            (d) Сунгасан сетэд 27-25 хүртэл үргэлжилнэ.
+            (e) 5-р сетийн target = 15.
+                  -> FR-4
+
+TC-U-03  [U] checkMatchEnd
+            (a) 2-1 үед тоглолт дуусаагүй.
+            (b) 3-0 → HOME ялалт.
+            (c) 2-3 → AWAY ялалт.
+                  -> FR-4
+
+TC-U-04  [U] resolvePointTo + isTerminal:
+            ATTACK KILL → актор; ATTACK ERROR/BLOCKED → эсрэг тал.
+            SERVE ACE → актор; SERVE ERROR → эсрэг.
+            BLOCK STUFF → блоклогч.  BHE ERROR → эсрэг.
+            RECEPTION GOOD, ATTACK IN_PLAY → non-terminal.
+                  -> FR-5, FR-4
+
+TC-U-05  [U] applyEvent — point award + side-out + rotation:
+            (a) HOME сервтэй, HOME рali ялна → ротаци ҮГҮЙ, 1-0.
+            (b) AWAY сервтэй, HOME ялна → side-out + HOME rotate.
+            (c) HOME сервтэй, HOME BHE → AWAY оноо + side-out + AWAY rotate.
+            (d) Non-terminal event дараа rally OPEN үлдэнэ.
+            (e) Хаагдсан rally рүү event ороход алдаа гаргана.
+                  -> FR-4, FR-5
+
+TC-U-06  [U] Сетийн төгсгөл, тоглолтын төгсгөл:
+            (a) 25-0 → home сет, currentSetNumber++.
+            (b) 3-0 → match FINISHED.
+            (c) 5-р сет 15 оноогоор дуусна.
+                  -> FR-4
+
+TC-U-07  [U] applySubstitution (FIVB 6/set):
+            (a) Хүчинтэй сольсон → court дээрх тоглогч солигдоно.
+            (b) Court-д байхгүй тоглогчийг гаргахыг оролдвол алдаа.
+            (c) Bench дэх тоглогч аль хэдийн court-д бол алдаа.
+            (d) 6/set хязгаарт хүрсэн дараа алдаа.
+                  -> FR-6, UC-004 алтернатив
+
+TC-U-08  [U] opposite(SIDE.HOME) === SIDE.AWAY ба буцаагаар.
+                  -> FR-4
+
+================================================================================
+2. AUTH / БҮРТГЭЛ                                          (FR-1, FR-2, NFR-S2, UC-001, UC-002)
+   Файл: src/__tests__/auth-service.test.js
+================================================================================
+
+TC-U-10  [U] hashPassword(plain) — bcrypt prefix "$2" буцаана,
+            cost factor 10 (NFR-S2-ийн дагуу).
+                  -> NFR-S2, FR-1
+
+TC-U-11  [U] verifyPassword(plain, hash) — зөв нууц үгэнд true,
+            буруу нууц үгэнд false, null hash-д false.
+                  -> NFR-S2, UC-001
+
+TC-U-12  [U] hashPassword нь deterministic биш — нэг plain text-ийг 2 удаа
+            hash хийсэн нь өөр өөр хариу буцаах ёстой (salt автомат).
+                  -> NFR-S2
+
+TC-U-13  [U] publicUser(u) нь passwordHash, googleId-г буцаахгүй
+            (зөвхөн id/name/email/role/.../isActive).
+                  -> NFR-S4, NFR-S1
+
+================================================================================
+3. ЭРХИЙН (RBAC) MIDDLEWARE                                  (FR-2, FR-3, NFR-S4, UC-002, UC-004)
+   Файл: src/__tests__/auth-middleware.test.js
+================================================================================
+
+TC-U-20  [U] requireAuth:
+            (a) session.userId байхгүй → next(HttpError 401).
+            (b) Session байгаа → next() (алдаагүй).
+                  -> FR-2
+
+TC-U-21  [U] requireRole('ADMIN'):
+            (a) session байхгүй → 401.
+            (b) Тохиромжгүй role → 403.
+            (c) Зөв role → next().
+                  -> NFR-S4, UC-002
+
+TC-U-22  [U] requireRole олон role:
+            'ADMIN' эсвэл 'COACH' зөвшөөрөгдсөн үед COACH session
+            амжилттай өнгөрнө.
+                  -> NFR-S4
+
+TC-U-23  [U] requireTeamOwner (Team model mock-той):
+            (a) Login хийгээгүй → 401.
+            (b) ADMIN бол шууд next().
+            (c) COACH өөрийн багт → next().
+            (d) COACH өөр багт → 403.
+            (e) COACH багийн rosterLocked=true → 403 (мессеж).
+            (f) Тэмцээн олдохгүй → 404.
+                  -> FR-3, NFR-S4
+
+TC-U-24  [U] requireMatchStatistician (Match model mock-той):
+            (a) ADMIN → шууд next().
+            (b) STATISTICIAN, статистикч оноогдсон өөр хүн → 403.
+            (c) Match-д статистикч оноогдоогүй (auto-claim хийхгүй) → 403.
+            (d) Зөв хариуцсан статистикч → next().
+                  -> UC-004, NFR-S4
+
+================================================================================
+4. JOI VALIDATE MIDDLEWARE                                          (FR-5, FR-4, UC-004)
+   Файл: src/__tests__/validate-middleware.test.js
+================================================================================
+
+TC-U-30  [U] validate(schema) success — req.body нь stripUnknown-той
+            cleaned обьект болж дамжина.
+                  -> FR-5
+
+TC-U-31  [U] validate(schema) failure — алдаатай payload-д
+            next(HttpError 400, "Validation error", details[]) дуудна.
+                  -> FR-5
+
+TC-U-32  [U] validate(schema, 'query') нь req.query дээр ажиллана.
+                  -> FR-5
+
+================================================================================
+5. ERROR HANDLER                                                       (FR-2, NFR-S4)
+   Файл: src/__tests__/error-handler.test.js
+================================================================================
+
+TC-U-40  [U] HttpError(404, 'Not found') → res.status(404) +
+            JSON {error, details}.
+                  -> FR-2
+
+TC-U-41  [U] SequelizeValidationError → 400 + details[].
+                  -> FR-3
+
+TC-U-42  [U] SequelizeUniqueConstraintError → 409 ("Email already used"
+            гэх мэт давхардлын алдаанд хариуцна).
+                  -> FR-1, UC-002 алтернатив
+
+TC-U-43  [U] Үл мэдэгдэх Error → 500 + "Internal server error".
+                  -> FR-2
+
+================================================================================
+6. STANDINGS (FIVB LEAGUE POINTS)                                       (FR-4, FR-9)
+   Файл: src/__tests__/standings.test.js
+================================================================================
+
+TC-U-50  [U] leaguePointsFor(setsWon, setsLost, isWinner):
+            (a) 3-0 ялалт → 3 оноо.
+            (b) 3-1 ялалт → 3 оноо.
+            (c) 3-2 ялалт → 2 оноо.
+            (d) 2-3 ялагдал → 1 оноо.
+            (e) 0-3 ялагдал → 0 оноо.
+                  -> FR-4
+
+TC-I-51  [I] buildStandings (Tournament+Team+Match+Set mock-той):
+            (a) FINISHED match-ууд нэгтгэгдэж, ялагч/ялагдагч league
+                points бодогдоно.
+            (b) Хүйс шүүлтүүр (gender=MEN) тохирох багуудыг буцаана.
+            (c) Sort: leaguePoints DESC, wins DESC, set ratio DESC.
+                  -> FR-4, FR-9
+
+================================================================================
+7. STATS AGGREGATION (rally events → per-player line)                    (FR-9)
+   Файл: src/__tests__/stats-ingest.test.js
+================================================================================
+
+TC-U-60  [U] ingest нь ATTACK KILL-ийг kills+1, attempts+1, points+1
+            болгож тэмдэглэнэ.
+                  -> FR-9
+
+TC-U-61  [U] ingest нь SERVE ACE-ийг aces+1, attempts+1, points+1.
+            SERVE ERROR-ийг attempts+1, errors+1 (points нэмэхгүй).
+                  -> FR-9
+
+TC-U-62  [U] BLOCK STUFF → stuffs+1, points+1; BLOCK TOUCH → touches+1
+            (оноо нэмэхгүй).
+                  -> FR-9
+
+TC-U-63  [U] finalize:
+            (a) attack.hitPercent = (kills - errors) / attempts.
+            (b) attack.attempts=0 үед hitPercent 0 хэвээр.
+            (c) reception.passingAvg = sum / N.
+                  -> FR-9
+
+================================================================================
+8. EXPRESS ROUTE INTEGRATION (middleware chain + error handler)        (FR-2, FR-7)
+   Файл: src/__tests__/middleware-integration.test.js
+================================================================================
+
+TC-I-70  [I] GET /protected, requireAuth, session-гүй → 401 JSON
+            {error:"Authentication required"}.
+                  -> FR-2
+
+TC-I-71  [I] GET /admin, requireRole('ADMIN'), COACH session → 403.
+                  -> NFR-S4
+
+TC-I-72  [I] POST /things, validate(schema), буруу payload → 400 +
+            details массив.
+                  -> FR-5
+
+TC-I-73  [I] POST /things, validate(schema), зөв payload → 200 +
+            cleaned body буцаасан.
+                  -> FR-5
+
+TC-I-74  [I] Үл баригдсан throw → errorHandler 500 буцаана.
+                  -> FR-2
+
+================================================================================
+9. INTEGRATION (Score Aggregator end-to-end pipeline)                    (FR-4, FR-5, UC-004)
+   Файл: src/__tests__/score-aggregator.test.js (доорхи блок)
+================================================================================
+
+TC-I-80  [I] Бүтэн сет 25-0 тоглож дуусгасны дараа MATCH-ийн state
+            (currentSetNumber, setsWon) шинэчлэгдсэн байна.
+                  -> FR-4
+
+TC-I-81  [I] 3 сетийн 25-0 ялалтаар match.status = FINISHED болно.
+                  -> FR-4
+
+================================================================================
+COVERAGE ЗОРИЛТ
+================================================================================
+- NFR-M3 шаардлагын дагуу нийт coverage ≥ 70%.
+- Гол модулиуд (domain/rules, domain/score-aggregator, services/auth helpers,
+  middlewares/auth, middlewares/validate, middlewares/error-handler,
+  services/standings.leaguePointsFor, services/stats.ingest) дээр
+  branch + statement coverage ≥ 90% байх ёстой.
+- HTML report: coverage/lcov-report/index.html

@@ -9,7 +9,7 @@ import { Match } from '../models/Match';
 import { MatchSet } from '../models/Set';
 import { httpError } from '../core/errors';
 
-function leaguePointsFor(setsWon, setsLost, isWinner) {
+export function leaguePointsFor(setsWon, setsLost, isWinner) {
   if (isWinner) {
     if (setsLost <= 1) return 3;       // 3-0 or 3-1
     return 2;                          // 3-2

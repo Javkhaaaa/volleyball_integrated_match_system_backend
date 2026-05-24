@@ -13,7 +13,7 @@ import { httpError } from '../core/errors';
 
 // Counters we track per actor. Mirrors the rules.js terminal/non-terminal
 // taxonomy so derived percentages match the live scoring engine.
-function emptyLine() {
+export function emptyLine() {
   return {
     attack: { kills: 0, errors: 0, blocked: 0, inPlay: 0, attempts: 0, hitPercent: 0, killPercent: 0 },
     serve:  { aces: 0, errors: 0, in: 0, attempts: 0, acePercent: 0 },
@@ -26,7 +26,7 @@ function emptyLine() {
   };
 }
 
-function ingest(line, ev) {
+export function ingest(line, ev) {
   switch (ev.type) {
     case 'ATTACK': {
       line.attack.attempts += 1;
@@ -79,7 +79,7 @@ function ingest(line, ev) {
   }
 }
 
-function finalize(line) {
+export function finalize(line) {
   // Hit % = (kills - errors) / attempts (NCAA standard)
   if (line.attack.attempts > 0) {
     line.attack.hitPercent = (line.attack.kills - line.attack.errors) / line.attack.attempts;
